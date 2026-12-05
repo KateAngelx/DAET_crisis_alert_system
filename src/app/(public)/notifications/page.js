@@ -17,7 +17,7 @@ import { AsyncState, EmptyState } from "@/app/components/ui/AsyncState";
 import { NotificationItemSkeleton, SessionInboxSkeleton } from "@/app/components/ui/Skeletons";
 import { getActiveSession } from "@/lib/authSession";
 import { getNotificationHref } from "@/lib/notificationLinks";
-import { splitRewardNotifications } from "@/lib/notificationCategory";
+import { splitNotificationTabs } from "@/lib/notificationCategory";
 import { portalShell, portalLayout } from "@/lib/designSystem";
 import { ListPager } from "@/app/components/shell/ListPager";
 
@@ -90,14 +90,21 @@ export default function NotificationsPage() {
 
   const getRelatedLink = (n) => getNotificationHref(n, user?.role);
   const dismissedItems = notifications.filter((n) => n.dismissed_at);
-  const { updates, rewards } = splitRewardNotifications(notifications.filter((n) => !n.dismissed_at));
-  const tabItems = tab === "rewards" ? rewards : tab === "dismissed" ? dismissedItems : updates;
+  const { updates, guideTours, rewards } = splitNotificationTabs(notifications.filter((n) => !n.dismissed_at));
+  const tabItems = tab === "rewards"
+    ? rewards
+    : tab === "guide"
+      ? guideTours
+      : tab === "dismissed"
+        ? dismissedItems
+        : updates;
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(tabItems.length / pageSize));
   const safePage = Math.min(page, pageCount);
   const visibleNotifications = tabItems.slice((safePage - 1) * pageSize, safePage * pageSize);
   const tabs = [
     { key: "updates", label: "Alerts & updates", count: updates.length },
+    { key: "guide", label: "Guide & tours", count: guideTours.length },
     { key: "rewards", label: "Rewards", count: rewards.length },
     ...(dismissedItems.length || tab === "dismissed"
       ? [{ key: "dismissed", label: "Dismissed", count: dismissedItems.length }]

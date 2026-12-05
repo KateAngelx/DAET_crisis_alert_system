@@ -55,7 +55,9 @@ export function TouristTourMenu({ children }) {
     if (!isAuthenticated || role !== "tourist") return;
     const session = await getActiveSession();
     const headers = session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {};
-    const response = await fetch("/api/tourist/guide-assistance", { cache: "no-store", headers });
+    // A dropped connection (server restarting, phone offline) just keeps the last list.
+    const response = await fetch("/api/tourist/guide-assistance", { cache: "no-store", headers }).catch(() => null);
+    if (!response) return;
     const result = await response.json().catch(() => ({}));
     if (!response.ok) return;
     setAssistance(result.assistance || null);

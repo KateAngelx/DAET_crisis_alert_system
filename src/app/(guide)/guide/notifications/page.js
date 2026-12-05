@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Bell } from "lucide-react";
 import { NotificationItemCard } from "@/app/components/NotificationItemCard";
 import { getNotificationHref } from "@/lib/notificationLinks";
+import { splitNotificationTabs } from "@/lib/notificationCategory";
 import { GuidePageHeader } from "@/app/components/guide/GuidePageHeader";
 import { AsyncState, EmptyState } from "@/app/components/ui/AsyncState";
 import { NotificationPanelSkeleton, SessionInboxSkeleton } from "@/app/components/ui/Skeletons";
@@ -21,7 +22,13 @@ export default function GuideNotificationsPage() {
     useNotificationStore();
   const [showDismissed, setShowDismissed] = useState(false);
   const dismissedCount = allNotifications.filter((n) => n.dismissed_at).length;
-  const notifications = allNotifications.filter((n) => Boolean(n.dismissed_at) === showDismissed);
+  const [tab, setTab] = useState("alerts");
+  const { updates, guideTours } = splitNotificationTabs(allNotifications.filter((n) => !n.dismissed_at));
+  const notifications = showDismissed
+    ? allNotifications.filter((n) => n.dismissed_at)
+    : tab === "guide"
+      ? guideTours
+      : updates;
   const [sessionChecked, setSessionChecked] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -113,6 +120,30 @@ export default function GuideNotificationsPage() {
           ) : null
         }
       >
+        {!showDismissed ? (
+          <div className="mb-3 flex gap-2" role="tablist" aria-label="Notification groups">
+            {[
+              { key: "alerts", label: "Alerts & updates", count: updates.length },
+              { key: "guide", label: "Guide & tours", count: guideTours.length },
+            ].map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.key}
+                onClick={() => {
+                  setTab(item.key);
+                  setPage(1);
+                }}
+                className={`rounded-full px-3 py-1.5 text-[10px] font-black uppercase tracking-widest ${
+                  tab === item.key ? "bg-zinc-900 text-white" : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50"
+                }`}
+              >
+                {item.label} ({item.count})
+              </button>
+            ))}
+          </div>
+        ) : null}
         <AsyncState
           loading={loading}
           error={error}

@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { requireGuide } from "@/lib/guideAuth";
 import { API_RATE_LIMITS, enforceRateLimitByKey } from "@/lib/apiRateLimit";
 import { getNotificationWarnings, notifyGuideAssistanceOutcome } from "@/lib/guideAssistanceNotifications.server";
+import {
+  OPEN_GUIDE_REQUEST_STATUSES,
+  isMissingAvailabilityTable,
+  toOpenGuideRequest,
+} from "@/lib/guideAssistanceAvailability";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -32,9 +37,36 @@ export async function GET(request) {
     if (touristError) throw touristError;
     const touristById = new Map((tourists || []).map((tourist) => [tourist.id, tourist]));
 
+    // Tourists still looking for a guide. Guides see the request only, never the tourist.
+    const { data: openRows, error: openError } = await auth.admin
+      .from("tourist_guide_assistance_requests")
+      .select("id, assistance_type, location, preferred_at, tourist_count, details, created_at")
+      .in("status", OPEN_GUIDE_REQUEST_STATUSES)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (openError) throw openError;
+    let availabilityReady = true;
+    let myAvailable = new Set();
+    const openIds = (openRows || []).map((row) => row.id);
+    if (openIds.length) {
+      const { data: mine, error: mineError } = await auth.admin
+        .from("tourist_guide_assistance_availability")
+        .select("request_id")
+        .eq("guide_id", auth.user.id)
+        .in("request_id", openIds);
+      if (mineError) {
+        if (!isMissingAvailabilityTable(mineError)) throw mineError;
+        availabilityReady = false;
+      } else {
+        myAvailable = new Set((mine || []).map((row) => row.request_id));
+      }
+    }
+
     return NextResponse.json(
       {
         success: true,
+        openRequests: (openRows || []).map((row) => toOpenGuideRequest(row, myAvailable)),
+        availabilityReady,
         requests: (requests || []).map((item) => {
           const tourist = touristById.get(item.tourist_id);
           return {
@@ -69,8 +101,32 @@ export async function POST(request) {
     if (limited) return limited;
 
     const body = await request.json().catch(() => null);
-    if (!UUID_PATTERN.test(body?.requestId || "") || !["accept", "decline"].includes(body.action)) {
-      return NextResponse.json({ error: "requestId and action (accept or decline) are required." }, { status: 400 });
+    if (!UUID_PATTERN.test(body?.requestId || "") || !["accept", "decline", "available", "not_available"].includes(body.action)) {
+      return NextResponse.json({ error: "requestId and action (accept, decline, available or not_available) are required." }, { status: 400 });
+    }
+
+    // "I'm available": only the Tourism Office sees it. The office still chooses the guide.
+    if (body.action === "available" || body.action === "not_available") {
+      const { data: openRow, error: openError } = await auth.admin
+        .from("tourist_guide_assistance_requests")
+        .select("id, status")
+        .eq("id", body.requestId)
+        .maybeSingle();
+      if (openError) throw openError;
+      if (!openRow || !OPEN_GUIDE_REQUEST_STATUSES.includes(openRow.status)) {
+        return NextResponse.json({ error: "This request already has a guide or was closed." }, { status: 409 });
+      }
+      const table = auth.admin.from("tourist_guide_assistance_availability");
+      const { error: saveError } = body.action === "available"
+        ? await table.upsert({ request_id: body.requestId, guide_id: auth.user.id }, { onConflict: "request_id,guide_id", ignoreDuplicates: true })
+        : await table.delete().eq("request_id", body.requestId).eq("guide_id", auth.user.id);
+      if (saveError) {
+        if (isMissingAvailabilityTable(saveError)) {
+          return NextResponse.json({ error: "\"I'm available\" is not set up yet. Ask the Tourism Office to apply migration 058." }, { status: 503 });
+        }
+        throw saveError;
+      }
+      return NextResponse.json({ success: true, iAmAvailable: body.action === "available" });
     }
 
     const { data: requestRow, error } = await auth.admin.rpc("respond_tourist_guide_assistance", {

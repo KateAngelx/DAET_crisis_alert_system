@@ -41,6 +41,14 @@ export const AUDIENCE_ROLE_OPTIONS = [
   { key: "admins", label: "Administrators", description: "Tourism office staff who send alerts." },
 ];
 
+/**
+ * The administrator who sent a broadcast never gets their own alert, road or hazard notice
+ * (no app notice, SMS or email). Other administrators still do.
+ */
+export function isBroadcastSender(profile, senderId) {
+  return Boolean(senderId) && profile?.id === senderId;
+}
+
 /** Critical emergencies go to every role (tourists, guides and administrators), whatever the setting. */
 export const CRITICAL_NOTIFICATION_AUDIENCE = { tourists: true, guides: true, admins: true };
 

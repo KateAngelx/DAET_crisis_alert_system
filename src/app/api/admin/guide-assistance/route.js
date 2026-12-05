@@ -7,6 +7,7 @@ import {
   notifyGuideAssistanceCancellation,
   notifyGuideAssistanceCompletion,
 } from "@/lib/guideAssistanceNotifications.server";
+import { isMissingAvailabilityTable } from "@/lib/guideAssistanceAvailability";
 
 const REQUEST_STATUSES = new Set(["Pending", "Assigned", "Accepted", "Declined", "Completed", "Cancelled"]);
 const PAGE_SIZE = 10;
@@ -57,18 +58,29 @@ async function loadGuides(admin) {
 
   const guideIds = (guides || []).map((guide) => guide.id);
   const availability = await getGuideAvailability(admin, guideIds);
-  const enriched = (guides || []).map((guide) => ({
+
+  // Help requests each guide took in the last 30 days, so the office can share the work fairly.
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const { data: recent, error: recentError } = guideIds.length
+    ? await admin
+        .from("tourist_guide_assistance_assignments")
+        .select("guide_id")
+        .in("guide_id", guideIds)
+        .in("status", ["Accepted", "Completed"])
+        .gte("assigned_at", since)
+    : { data: [], error: null };
+  if (recentError) throw recentError;
+  const recentCount = new Map();
+  for (const row of recent || []) recentCount.set(row.guide_id, (recentCount.get(row.guide_id) || 0) + 1);
+
+  // Sorted per request on the admin page (Available first, then free now, then fewest recent requests).
+  return (guides || []).map((guide) => ({
     ...guide,
     activeTourGroups: availability.groups.get(guide.id) || 0,
     activeTourists: availability.activeTourists.get(guide.id) || 0,
     onDuty: (availability.groups.get(guide.id) || 0) > 0,
+    helpRequests30d: recentCount.get(guide.id) || 0,
   }));
-  enriched.sort((a, b) => {
-    if (a.onDuty !== b.onDuty) return a.onDuty ? -1 : 1;
-    if (a.activeTourists !== b.activeTourists) return b.activeTourists - a.activeTourists;
-    return String(a.full_name || "").localeCompare(String(b.full_name || ""));
-  });
-  return enriched;
 }
 
 export async function GET(request) {
@@ -156,6 +168,20 @@ export async function GET(request) {
       : { data: [], error: null };
     if (historicalGuidesError) throw historicalGuidesError;
     const historicalGuideById = new Map((historicalGuides || []).map((guide) => [guide.id, guide]));
+    // Guides who said "I'm available" for each request. Only administrators see this.
+    const availableByRequestId = new Map();
+    if (requestIds.length) {
+      const { data: availableRows, error: availableError } = await auth.admin
+        .from("tourist_guide_assistance_availability")
+        .select("request_id, guide_id")
+        .in("request_id", requestIds);
+      if (availableError && !isMissingAvailabilityTable(availableError)) throw availableError;
+      for (const row of availableRows || []) {
+        const list = availableByRequestId.get(row.request_id) || [];
+        list.push(row.guide_id);
+        availableByRequestId.set(row.request_id, list);
+      }
+    }
     const historyByRequestId = new Map();
     for (const assignment of assignmentHistory || []) {
       const entries = historyByRequestId.get(assignment.request_id) || [];
@@ -170,6 +196,7 @@ export async function GET(request) {
           tourist: profileById.get(item.tourist_id) || null,
           guide: profileById.get(item.assigned_guide_id) || null,
           assignmentHistory: historyByRequestId.get(item.id) || [],
+          availableGuideIds: availableByRequestId.get(item.id) || [],
         })),
         guides,
         totalCount: count || 0,

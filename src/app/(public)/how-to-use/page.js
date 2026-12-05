@@ -22,13 +22,14 @@ import { useAuthStore } from "@/app/store/crisisStore";
 import { getActiveSession } from "@/lib/authSession";
 import { notifyRewardEarned } from "@/lib/rewardFeedback";
 import { portalShell } from "@/lib/designSystem";
+import { HowToGuide } from "@/app/components/HowToGuide";
 
 /** Guests (and anyone not signed in as a tourist): the five things to know, no account needed. */
 const GUEST_SECTIONS = [
   {
     id: "safe",
     icon: ShieldAlert,
-    title: "1. Check if Daet is safe",
+    title: "Check if Daet is safe",
     summary: "The coloured bar at the top of Alerts tells you in one line.",
     steps: [
       "Green means no active alerts. Yellow or orange means take care in the named areas. Red means a critical alert: tap it to see what to do.",
@@ -40,7 +41,7 @@ const GUEST_SECTIONS = [
   {
     id: "roads",
     icon: Map,
-    title: "2. Check roads before you go",
+    title: "Check roads before you go",
     summary: "Closed roads, detours and places to avoid, on one map.",
     steps: ["Open Roads & Hazards in the menu.", "Tap a road or pin to read the details."],
     href: "/routes",
@@ -49,7 +50,7 @@ const GUEST_SECTIONS = [
   {
     id: "report",
     icon: FileText,
-    title: "3. Report a problem, no account needed",
+    title: "Report a problem, no account needed",
     summary: "Tell the Tourism Office what happened and how to reach you.",
     steps: [
       "Tap Report a problem in the menu.",
@@ -61,7 +62,8 @@ const GUEST_SECTIONS = [
   {
     id: "emergency",
     icon: Siren,
-    title: "4. In an emergency, call first",
+    tone: "danger",
+    title: "In an emergency, call first",
     summary: "The red Emergency button at the bottom right of every page has every hotline.",
     steps: ["If someone is in danger, call 911 right away.", "Then report it here when you are safe."],
     href: "tel:911",
@@ -70,7 +72,7 @@ const GUEST_SECTIONS = [
   {
     id: "account",
     icon: Bell,
-    title: "5. Get alerts on your phone",
+    title: "Get alerts on your phone",
     summary: "A free account sends alerts by SMS, email and the app, and lets you follow your reports.",
     steps: ["Tap Register and fill in your details.", "In your Profile, choose SMS, email or app alerts."],
     href: "/register",
@@ -132,14 +134,15 @@ const GUIDE_SECTIONS = [
     id: "assistance",
     icon: UserRound,
     title: "Ask a guide for help",
-    summary: "When enabled, your home page has an Ask a guide for help section.",
+    summary: "Ask the Tourism Office for a local guide. This is not an emergency service.",
+    note: "You'll find it under My tour (tap your account button at the top right). If you don't see it, guide help is turned off for now or you already have an open request.",
     steps: [
-      "On your home page, tap Ask a guide for help.",
+      "Tap your account button at the top right, then My tour, then Ask a guide for help.",
       "Choose a request type, provide the destination, and add any useful details. Requests depend on guide availability and Tourism Office coordination; this is not an emergency service.",
       "This is separate from Report a problem or the Tourist Assistance incident category—use Ask a guide for help when you want the office to coordinate a local guide, not when reporting a safety incident.",
     ],
     href: "/#guide-assistance",
-    action: "Open Tourist Dashboard",
+    action: "Open my home page",
   },
   {
     id: "notifications",
@@ -245,32 +248,10 @@ export default function HowToUsePage() {
     const sections = GUEST_SECTIONS.filter((section) => !section.guestOnly || !isAuthenticated);
     return (
       <PublicPageShell>
-        <InfoPageHero title="How to Use CONNECT-DAET" description="Five things to know. No account needed." />
+        <InfoPageHero title="How to Use CONNECT-DAET" description={`${sections.length} things to know. No account needed.`} />
         <PublicPageContent>
           <PublicPanel title="Start here" subtitle="Each step has a button that takes you there.">
-            <div className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white">
-              {sections.map(({ id, icon: Icon, title, summary, steps, href, action }) => (
-                <section key={id} id={id} className="grid gap-3 p-4 sm:grid-cols-[2rem_minmax(0,1fr)_auto] sm:items-start sm:gap-4">
-                  <Icon size={20} className={id === "emergency" ? "text-red-600" : "text-blue-700"} aria-hidden />
-                  <div className="min-w-0">
-                    <h2 className="text-sm font-black text-zinc-900">{title}</h2>
-                    <p className="mt-1 text-xs leading-relaxed text-zinc-600">{summary}</p>
-                    <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-zinc-700 marker:font-bold marker:text-zinc-400">
-                      {steps.map((step) => <li key={step}>{step}</li>)}
-                    </ol>
-                  </div>
-                  {href.startsWith("tel:") ? (
-                    <a href={href} className={`${portalShell.btnGhost} w-fit text-red-700 sm:mt-0.5`}>
-                      <Phone size={14} /> {action}
-                    </a>
-                  ) : (
-                    <Link href={href} className={`${portalShell.btnGhost} w-fit sm:mt-0.5`}>
-                      {action} <ChevronRight size={14} />
-                    </Link>
-                  )}
-                </section>
-              ))}
-            </div>
+            <HowToGuide sections={sections} accent="blue" />
           </PublicPanel>
           {!isAuthenticated ? (
             <p className="text-xs font-medium text-zinc-500">
@@ -294,28 +275,7 @@ export default function HowToUsePage() {
           subtitle="Use the links below to open each service. Skipping this guide does not mark it complete or award points."
           action={<Link href="/profile" className={portalShell.btnGhost}>Skip guide <ChevronRight size={14} /></Link>}
         >
-          <div className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white">
-            {GUIDE_SECTIONS.map(({ id, icon: Icon, title, summary, steps, href, action }) => (
-              <section key={id} id={id} className="grid gap-3 p-4 sm:grid-cols-[2rem_minmax(0,1fr)_auto] sm:items-start sm:gap-4">
-                <Icon size={20} className="text-blue-700" aria-hidden />
-                <div className="min-w-0">
-                  <h2 className="text-sm font-black text-zinc-900">{title}</h2>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-600">{summary}</p>
-                  {id === "assistance" ? (
-                    <p className="mt-2 text-xs font-semibold text-amber-800">
-                      If the request option is not shown on your dashboard, guide help is turned off for now.
-                    </p>
-                  ) : null}
-                  <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-zinc-700 marker:font-bold marker:text-zinc-400">
-                    {steps.map((step) => <li key={step}>{step}</li>)}
-                  </ol>
-                </div>
-                <Link href={href} className={`${portalShell.btnGhost} w-fit sm:mt-0.5`}>
-                  {action} <ChevronRight size={14} />
-                </Link>
-              </section>
-            ))}
-          </div>
+          <HowToGuide sections={GUIDE_SECTIONS} accent="blue" />
         </PublicPanel>
 
         <PublicPanel title="Complete this guide" subtitle="Completion is recorded once for your account. The optional reward is exactly 10 points and is controlled by the Tourism Office." bodyClassName="bg-blue-50/30">

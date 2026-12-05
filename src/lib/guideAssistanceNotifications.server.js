@@ -1,5 +1,6 @@
 import { dispatchNotificationServer } from "@/lib/notificationDispatch.server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import { openGuideRequestNotice } from "@/lib/guideAssistanceAvailability";
 
 async function dispatchToUser(userId, title, message, requestId, notificationType, { priority = "NORMAL", channels = ["web", "email"] } = {}) {
   if (!userId) return { errors: ["Notification recipient is unavailable."] };
@@ -51,6 +52,28 @@ export async function notifyAdminsOfNewGuideAssistanceRequest(request, touristLa
     );
   } catch (error) {
     return [{ errors: [error.message || "Unable to notify administrators."] }];
+  }
+}
+
+/** Tell every active guide (in the app only) that a tourist is looking for a guide. */
+export async function notifyGuidesOfOpenGuideAssistanceRequest(request) {
+  const admin = getSupabaseAdmin();
+  if (!admin) return [{ errors: ["Server misconfigured: SUPABASE_SERVICE_ROLE_KEY required"] }];
+  try {
+    const { data: guides, error } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("user_type", "guide")
+      .or("is_active.eq.true,is_active.is.null");
+    if (error) throw error;
+    const { title, message } = openGuideRequestNotice(request);
+    return Promise.all(
+      (guides || []).map((guide) =>
+        dispatchToUser(guide.id, title, message, request.id, "tourist_guide_assistance_open", { channels: ["web"] })
+      )
+    );
+  } catch (error) {
+    return [{ errors: [error.message || "Unable to notify guides."] }];
   }
 }
 

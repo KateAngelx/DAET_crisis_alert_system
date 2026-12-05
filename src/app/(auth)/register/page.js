@@ -5,7 +5,7 @@ import { useAuthStore } from "@/app/store/crisisStore";
 import { useRouter } from "next/navigation";
 import { Card } from "@/app/components/ui/Card";
 import { AuthBackLink } from "@/app/components/AuthShell";
-import { UserPlus, CheckCircle, ArrowRight, User, Mail, Phone, Globe, Lock, Loader2 } from "lucide-react";
+import { UserPlus, CheckCircle, ArrowRight, User, Mail, Phone, Globe, Lock, Loader2, BellRing, LogIn, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { BrandLogo } from "@/app/components/BrandLogo";
 import { typography, iconSize, authForm } from "@/lib/designSystem";
@@ -106,6 +106,24 @@ export default function RegisterPage() {
               ? "Your registration is complete. Check your email for an account verification link before signing in."
               : "Your account is ready. You can now receive alerts and submit reports through CONNECT-DAET."}
           </p>
+          <ul className="mb-5 space-y-2 text-left">
+            {[
+              { icon: LogIn, title: "Sign in", text: "Use the email and password you just made." },
+              { icon: ShieldAlert, title: "Check Alerts", text: "The coloured bar tells you if Daet is safe." },
+              { icon: BellRing, title: "Turn on phone alerts", text: "Me → Alert settings: SMS, email and push." },
+            ].map(({ icon: StepIcon, title, text }, index) => (
+              <li key={title} className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50/60 p-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
+                  <StepIcon size={16} aria-hidden />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[10px] font-black uppercase tracking-widest text-blue-700">Next · {index + 1}</span>
+                  <span className="block text-sm font-black text-zinc-900">{title}</span>
+                  <span className="block text-xs text-zinc-600">{text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
           {notificationResults ? (
             <div className="text-left text-xs text-zinc-600 mb-5 space-y-1" role="status">
               <p>Email confirmation: {notificationResults.email?.status || "not confirmed"}.</p>

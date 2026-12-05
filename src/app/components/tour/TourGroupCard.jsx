@@ -26,13 +26,16 @@ export function TourGroupCard({
   const pastEnd = isActive && isTourPastEndDate(group);
   const tourDate = formatTourDate(group);
   const tourEnd = formatTourEndDateTime(group);
-  const rowClass = `grid grid-cols-1 items-center gap-3 px-4 py-4 transition-colors sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-5 ${
+  // Buttons sit beside the details only when the card itself is wide enough (container query);
+  // otherwise they go underneath, so the name and route never get squeezed out.
+  const rowClass = `grid grid-cols-1 items-center gap-3 px-4 py-4 transition-colors @4xl:grid-cols-[minmax(0,1fr)_auto] @4xl:gap-5 ${
     pastEnd ? "bg-green-50/50" : "bg-white hover:bg-zinc-50/70"
   }`;
-  const compactClass = compact ? "sm:py-3" : "";
+  const compactClass = compact ? "@4xl:py-3" : "";
 
   if (isCompleted) {
     return (
+      <div className="@container">
       <Link
         href={`/guide/groups/${group.id}`}
         className={`${rowClass} ${compactClass} text-left no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500`}
@@ -43,14 +46,14 @@ export function TourGroupCard({
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="truncate text-sm font-black uppercase tracking-tight text-zinc-900">{group.name}</h3>
+              <h3 className="min-w-0 break-words text-sm font-black uppercase tracking-tight text-zinc-900">{group.name}</h3>
               <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${statusStyle.badge}`}>
                 {statusStyle.label}
               </span>
             </div>
-            <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-blue-700">
+            <p className="mt-1 flex items-start gap-1.5 text-xs font-bold text-blue-700">
               <Navigation size={12} className="shrink-0" />
-              <span className="truncate">{formatTourRoute(group)}</span>
+              <span className="min-w-0 break-words">{formatTourRoute(group)}</span>
             </p>
             {tourDate ? (
               <p className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
@@ -59,7 +62,7 @@ export function TourGroupCard({
             ) : null}
             {tourEnd ? (
               <p className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
-                <CalendarDays size={12} className="shrink-0" /> Ends {tourEnd}
+                <CalendarDays size={12} className="shrink-0" /> <span>Ends {tourEnd}</span>
               </p>
             ) : null}
           </div>
@@ -68,10 +71,12 @@ export function TourGroupCard({
           View details <ArrowRight size={14} />
         </span>
       </Link>
+      </div>
     );
   }
 
   return (
+    <div className="@container">
     <article className={`${rowClass} ${compactClass}`}>
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <span className="shrink-0 rounded-xl bg-purple-100 p-2.5 text-purple-700">
@@ -79,14 +84,14 @@ export function TourGroupCard({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate text-sm font-black uppercase tracking-tight text-zinc-900">{group.name}</h3>
+            <h3 className="min-w-0 break-words text-sm font-black uppercase tracking-tight text-zinc-900">{group.name}</h3>
             <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${statusStyle.badge}`}>
               {statusStyle.label}
             </span>
           </div>
-          <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-blue-700">
+          <p className="mt-1 flex items-start gap-1.5 text-xs font-bold text-blue-700">
             <Navigation size={12} className="shrink-0" />
-            <span className="truncate">{formatTourRoute(group)}</span>
+            <span className="min-w-0 break-words">{formatTourRoute(group)}</span>
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             {tourDate ? (
@@ -96,7 +101,7 @@ export function TourGroupCard({
             ) : null}
             {tourEnd ? (
               <p className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
-                <CalendarDays size={12} className="shrink-0" /> Ends {tourEnd}
+                <CalendarDays size={12} className="shrink-0" /> <span>Ends {tourEnd}</span>
               </p>
             ) : null}
             {group.trip_info ? (
@@ -106,12 +111,12 @@ export function TourGroupCard({
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 border-t border-zinc-100 pt-3 sm:flex-row sm:items-center sm:justify-end sm:border-0 sm:pt-0">
-        <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-zinc-500 sm:mr-2">
+      <div className="flex flex-col gap-2 border-t border-zinc-100 pt-3 @lg:flex-row @lg:items-center @lg:justify-between @4xl:justify-end @4xl:border-0 @4xl:pt-0">
+        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[10px] font-bold text-zinc-500 @4xl:mr-2">
           <Users size={13} className="text-blue-600" />
           {group.member_count || 0} confirmed tourist{(group.member_count || 0) !== 1 ? "s" : ""}
         </span>
-        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        <div className="flex flex-wrap items-center gap-2 @4xl:justify-end">
           {isActive && onOpenDestination ? <DestinationButton onClick={() => onOpenDestination(group)} /> : null}
           {isActive && guideId ? (
             <MarkTourDoneButton
@@ -131,10 +136,11 @@ export function TourGroupCard({
         </div>
       </div>
       {pastEnd ? (
-        <p className="text-[10px] font-bold text-green-800 sm:col-span-2 sm:pl-12">
+        <p className="text-[10px] font-bold text-green-800 @4xl:col-span-2 @4xl:pl-12">
           Planned end time passed — mark this tour done after the tourists arrive safely.
         </p>
       ) : null}
     </article>
+    </div>
   );
 }

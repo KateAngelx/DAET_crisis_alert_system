@@ -4,6 +4,7 @@ import { AdminPageShell } from "@/app/components/admin/AdminPageShell";
 import { AuthGuard } from "@/app/components/AuthGuard";
 import { adminShell } from "@/lib/designSystem";
 import { DashboardNavCountsProvider } from "@/app/components/dashboard/DashboardNavCountsProvider";
+import { AdminStartGuide } from "@/app/components/admin/AdminStartGuide";
 
 export default function AdminLayout({ children }) {
   return (
@@ -17,6 +18,7 @@ export default function AdminLayout({ children }) {
             <main className={`${adminShell.main} installed-app-main scrollbar-none`}>
               <AdminPageShell>{children}</AdminPageShell>
             </main>
+            <AdminStartGuide />
           </div>
         </div>
       </DashboardNavCountsProvider>

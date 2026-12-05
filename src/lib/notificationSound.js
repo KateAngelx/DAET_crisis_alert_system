@@ -98,7 +98,12 @@ export function startCriticalAlarm({ durationMs = 8000 } = {}) {
   let stopped = false;
   const nodes = [];
   try {
-    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+    // Browsers block vibration until the person has tapped the page; skip it until then
+    // (the pop-up retries on the first tap) so the console stays clean.
+    const activated = typeof navigator !== "undefined" && navigator.userActivation
+      ? navigator.userActivation.hasBeenActive
+      : true;
+    if (activated && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
       navigator.vibrate(CRITICAL_VIBRATION_PATTERN);
     }
   } catch {
