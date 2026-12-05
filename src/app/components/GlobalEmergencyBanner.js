@@ -1,29 +1,63 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useCrisisStore } from "../store/crisisStore";
-import { X, ShieldAlert } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { useAuthStore, useCrisisStore } from "../store/crisisStore";
+import { useNotificationStore } from "../store/notificationStore";
+import { Phone, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { isCriticalArrival, pickCriticalPopupAlert } from "@/lib/notificationCategory";
+import { isNotificationSoundUnlocked, startCriticalAlarm, unlockNotificationSound } from "@/lib/notificationSound";
+
+const CLOSED_KEY = "connect-daet:closed-critical-alerts";
+
+function readClosedIds() {
+  try {
+    return JSON.parse(sessionStorage.getItem(CLOSED_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function saveClosedIds(ids) {
+  try {
+    sessionStorage.setItem(CLOSED_KEY, JSON.stringify(ids));
+  } catch {
+    // Private mode: the pop-up just shows again after a reload.
+  }
+}
 
 /**
- * Critical alerts stay visible on every public page until they are resolved.
- * Closing the card shrinks it to a small red button; it never disappears on its own.
+ * Critical alerts open in the middle of every public page with a siren and long vibration,
+ * for guests and signed-in users alike. The pop-up stays until the person closes it; after
+ * that a small red button stays on screen until the Tourism Office resolves the alert.
  */
 export function GlobalEmergencyBanner() {
   const pathname = usePathname();
   const { alerts, isSubscribed, fetchAlerts } = useCrisisStore();
-  const [collapsedAlertId, setCollapsedAlertId] = useState(null);
+  const { user } = useAuthStore();
+  const { latestArrival } = useNotificationStore();
+  const [closedIds, setClosedIds] = useState([]);
+  const stopAlarmRef = useRef(null);
+  const alarmHadSoundRef = useRef(false);
 
   // Load alerts (and live updates) on pages that don't load them themselves, e.g. Contact or Profile.
   useEffect(() => {
     if (!isSubscribed) fetchAlerts();
   }, [isSubscribed, fetchAlerts]);
 
+  useEffect(() => {
+    setClosedIds(readClosedIds());
+  }, []);
+
   const criticalAlerts = alerts.filter(
     (a) => a.severity === "Critical" && a.status === "Active" && a.is_public !== false
   );
   const latestAlert = criticalAlerts[0];
+  const popupAlert = pickCriticalPopupAlert(alerts, closedIds);
+
+  // A signed-in tourist or guide may already see the same alert in the notification pop-up.
+  const arrivalPopupOpen = Boolean(latestArrival && isCriticalArrival(latestArrival, user?.role));
 
   // Admin shells: /admin, /crisis/command, /crisis/roads, /crisis/hazards
   const isAdminPage =
@@ -32,13 +66,60 @@ export function GlobalEmergencyBanner() {
     pathname.startsWith("/crisis/roads") ||
     pathname.startsWith("/crisis/hazards") ||
     pathname.includes("/admin");
-
   const isAuthPage = pathname === "/login" || pathname === "/register";
-  if (!latestAlert || isAdminPage || isAuthPage) return null;
+  const hidden = !latestAlert || isAdminPage || isAuthPage;
+  const showPopup = !hidden && Boolean(popupAlert) && !arrivalPopupOpen;
+  const popupId = showPopup ? popupAlert.id : null;
+
+  const close = (id) => {
+    stopAlarmRef.current?.();
+    stopAlarmRef.current = null;
+    setClosedIds((prev) => {
+      if (prev.includes(id)) return prev;
+      const next = [...prev, id];
+      saveClosedIds(next);
+      return next;
+    });
+  };
+
+  // When the notification pop-up already shows this alert, don't open a second one after it.
+  useEffect(() => {
+    if (arrivalPopupOpen && popupAlert) close(popupAlert.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrivalPopupOpen, popupAlert?.id]);
+
+  // Siren + long vibration while the pop-up is open. Browsers only allow sound after the
+  // person has touched the page once, so the first tap outside the buttons starts it.
+  useEffect(() => {
+    if (!popupId) return undefined;
+    alarmHadSoundRef.current = isNotificationSoundUnlocked();
+    stopAlarmRef.current = startCriticalAlarm({ durationMs: 8000 });
+
+    const onFirstTouch = (event) => {
+      unlockNotificationSound();
+      if (alarmHadSoundRef.current) return;
+      if (event.target instanceof Element && event.target.closest("[data-critical-action]")) return;
+      alarmHadSoundRef.current = true;
+      // Give the audio context a moment to resume after unlocking.
+      setTimeout(() => {
+        stopAlarmRef.current?.();
+        stopAlarmRef.current = startCriticalAlarm({ durationMs: 8000 });
+      }, 50);
+    };
+    window.addEventListener("pointerdown", onFirstTouch);
+    return () => {
+      window.removeEventListener("pointerdown", onFirstTouch);
+      stopAlarmRef.current?.();
+      stopAlarmRef.current = null;
+    };
+  }, [popupId]);
+
+  if (hidden) return null;
 
   const more = criticalAlerts.length > 1 ? ` (+${criticalAlerts.length - 1} more)` : "";
 
-  if (collapsedAlertId === latestAlert.id) {
+  if (!showPopup) {
+    if (arrivalPopupOpen) return null;
     return (
       <Link
         href="/crisis"
@@ -51,52 +132,54 @@ export function GlobalEmergencyBanner() {
   }
 
   return (
-    <div role="alert" className="fixed top-[80px] right-4 z-[9999] w-full max-w-[300px] animate-in fade-in slide-in-from-right-4 duration-300">
-      <div className="bg-slate-900 dark:bg-zinc-950 text-white rounded-2xl shadow-2xl border border-white/10 overflow-hidden ring-1 ring-red-500/50">
-        <div className="p-4">
-          <div className="flex justify-between items-start mb-2">
-            <div className="flex items-center gap-2">
-              <span className="bg-red-600 p-1.5 rounded-lg">
-                <ShieldAlert size={14} className="text-white" />
-              </span>
-              <span className="bg-red-600 text-white px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-widest">
-                Critical{more}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCollapsedAlertId(latestAlert.id)}
-              className="text-zinc-300 hover:text-white"
-              aria-label="Minimize critical alert"
-            >
-              <X size={16} />
-            </button>
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-red-950/70 p-4 backdrop-blur-sm animate-in fade-in duration-200">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="critical-popup-title"
+        aria-describedby="critical-popup-message"
+        className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl ring-4 ring-red-500 animate-in zoom-in-95 duration-200"
+      >
+        <div className="flex items-center gap-3 bg-red-600 px-5 py-4 text-white">
+          <ShieldAlert size={28} className="shrink-0 animate-pulse" />
+          <div className="min-w-0">
+            <p className="text-[11px] font-black uppercase tracking-[0.2em] text-red-100">Critical alert{more}</p>
+            <h2 id="critical-popup-title" className="text-lg font-black leading-tight">{popupAlert.title}</h2>
+            <p className="mt-0.5 text-xs font-semibold text-red-100">
+              {popupAlert.type} · {popupAlert.location}
+            </p>
           </div>
-
-          <h4 className="text-base font-black tracking-tight leading-tight mb-1">
-            {latestAlert.title}
-          </h4>
-          <p className="text-xs font-semibold text-zinc-300 mb-1">
-            {latestAlert.type} · {latestAlert.location}
+        </div>
+        <div className="space-y-4 px-5 py-5">
+          <p id="critical-popup-message" className="max-h-40 overflow-y-auto text-sm font-medium leading-relaxed text-zinc-800">
+            {popupAlert.message}
           </p>
-          <p className="text-xs text-zinc-300 mb-4 line-clamp-2 leading-relaxed">
-            {latestAlert.message}
-          </p>
-
-          <div className="flex gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Link
-              href="/crisis"
-              className="flex-1 bg-red-600 text-white py-2 rounded-lg text-[10px] font-black uppercase tracking-widest text-center hover:bg-red-700 transition-all"
+              href={`/crisis?alert=${popupAlert.id}`}
+              data-critical-action
+              onClick={() => close(popupAlert.id)}
+              className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-red-600 px-4 text-xs font-black uppercase tracking-widest text-white hover:bg-red-700"
             >
-              Open Alerts
+              What to do
             </Link>
             <a
               href="tel:911"
-              className="rounded-lg border border-white/20 px-3 py-2 text-[10px] font-black uppercase tracking-widest text-white hover:bg-white/10"
+              data-critical-action
+              onClick={() => stopAlarmRef.current?.()}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border-2 border-red-200 px-4 text-xs font-black uppercase tracking-widest text-red-700 hover:bg-red-50"
             >
-              Call 911
+              <Phone size={14} /> Call 911
             </a>
           </div>
+          <button
+            type="button"
+            data-critical-action
+            onClick={() => close(popupAlert.id)}
+            className="w-full rounded-2xl px-4 py-3 text-xs font-black uppercase tracking-widest text-zinc-500 hover:bg-zinc-100"
+          >
+            I&apos;ve seen it
+          </button>
         </div>
       </div>
     </div>

@@ -86,6 +86,19 @@ export function isDismissedNotification(notification) {
  * Critical alerts (and critical area hazards) open in the middle of the screen with a long
  * siren and vibration, for tourists and guides. They stay until the person closes them.
  */
+/**
+ * The Critical alert to show in the centered pop-up on public pages: the newest active, public
+ * Critical alert the person has not closed yet. Returns null when there is none.
+ */
+export function pickCriticalPopupAlert(alerts = [], closedIds = []) {
+  const closed = new Set(closedIds);
+  return (
+    alerts.find(
+      (a) => a?.severity === "Critical" && a.status === "Active" && a.is_public !== false && !closed.has(a.id)
+    ) || null
+  );
+}
+
 export function isCriticalArrival(notification, role) {
   if (!notification || role === "admin") return false;
   if (!isCrisisAlertNotification(notification) && !isAreaHazardNotification(notification)) return false;
