@@ -25,6 +25,11 @@ export function unlockNotificationSound() {
   soundUnlocked = true;
 }
 
+/** True once the person has tapped or typed on the page, so the browser allows sound. */
+export function isNotificationSoundUnlocked() {
+  return soundUnlocked;
+}
+
 export function playCrisisNotificationSound() {
   const ctx = getAudioContext();
   if (!ctx || !soundUnlocked) return;

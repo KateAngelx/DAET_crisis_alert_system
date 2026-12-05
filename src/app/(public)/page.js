@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowRight, Bell, FileText, FileWarning, Phone, Route, ShieldCheck } from "lucide-react";
 import { useCrisisStore, useAuthStore } from "@/app/store/crisisStore";
-import { typography } from "@/lib/designSystem";
+import { getSeverityOutline, typography } from "@/lib/designSystem";
 import { BrandLogo } from "@/app/components/BrandLogo";
 import { siteInfo } from "@/lib/siteInfo";
 import { sortRecordsNewestFirst } from "@/lib/recordSorting";
@@ -157,22 +157,26 @@ export default function Home() {
             <p className="mt-4 text-sm font-medium text-zinc-500">Checking active alerts...</p>
           ) : previewAlerts.length ? (
             <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
-              {previewAlerts.map((alert) => (
-                <div key={alert.id} className="flex items-center gap-3 border-b border-zinc-100 px-3 py-3 last:border-b-0 sm:px-4">
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[10px] font-black uppercase tracking-widest text-orange-700">
-                      {alert.severity || "Alert"} · {alert.location || "Daet"}
+              {previewAlerts.map((alert) => {
+                // Same colours as everywhere else: Critical red, High orange, Medium yellow, Low blue.
+                const tone = getSeverityOutline(alert.severity);
+                return (
+                  <div key={alert.id} className={`flex items-center gap-3 border-b border-l-4 border-b-zinc-100 px-3 py-3 last:border-b-0 sm:px-4 ${tone.border}`}>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block text-[10px] font-black uppercase tracking-widest ${tone.titleStatic}`}>
+                        {alert.severity || "Alert"} · {alert.location || "Daet"}
+                      </span>
+                      <span className="mt-0.5 block truncate text-sm font-black text-zinc-900">{alert.title}</span>
                     </span>
-                    <span className="mt-0.5 block truncate text-sm font-black text-zinc-900">{alert.title}</span>
-                  </span>
-                  <Link
-                    href={`/crisis?alert=${alert.id}`}
-                    className="shrink-0 rounded-full bg-orange-50 px-3 py-2 text-[10px] font-black uppercase tracking-widest text-orange-700 hover:bg-orange-100"
-                  >
-                    View more
-                  </Link>
-                </div>
-              ))}
+                    <Link
+                      href={`/crisis?alert=${alert.id}`}
+                      className={`shrink-0 rounded-full px-3 py-2 text-[10px] font-black uppercase tracking-widest hover:opacity-80 ${tone.badge}`}
+                    >
+                      View more
+                    </Link>
+                  </div>
+                );
+              })}
               {activeAlerts.length > previewAlerts.length ? (
                 <Link href="/crisis" className="block px-4 py-3 text-center text-[10px] font-black uppercase tracking-widest text-blue-600 hover:bg-blue-50">
                   View all alerts
