@@ -6,7 +6,7 @@ import {
   getBroadcastAlertChannels,
   hasProfileEmail,
 } from "@/lib/userNotificationChannels";
-import { audienceToUserTypes, isProfileInAudience } from "@/lib/notificationAudience";
+import { audienceToUserTypes, isBroadcastSender, isProfileInAudience } from "@/lib/notificationAudience";
 import { getSystemSettings } from "@/lib/systemSettings.server";
 import { formatRouteAdvisorySms } from "@/lib/smsMessageFormat";
 import { normalizePhilippinePhone } from "@/lib/phoneUtils";
@@ -16,7 +16,8 @@ export async function broadcastRouteAdvisoryToTourists(
   admin,
   advisoryId,
   eventType = "created",
-  channelOverride
+  channelOverride,
+  { senderId = null } = {}
 ) {
   const results = { notified: 0, skipped: 0, emailQueued: 0, smsQueued: 0, pushSent: 0, errors: [] };
   const { data: advisory, error: advisoryError } = await admin
@@ -103,7 +104,11 @@ export async function broadcastRouteAdvisoryToTourists(
   const deliveryRecords = [];
 
   for (const profile of recipients || []) {
-    if (!isProfileInAudience(profile, audience) || alreadyNotified.has(profile.id)) {
+    if (
+      !isProfileInAudience(profile, audience)
+      || alreadyNotified.has(profile.id)
+      || isBroadcastSender(profile, senderId)
+    ) {
       results.skipped += 1;
       continue;
     }

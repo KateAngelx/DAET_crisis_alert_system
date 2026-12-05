@@ -10,27 +10,35 @@ import { isCriticalArrival, pickCriticalPopupAlert } from "@/lib/notificationCat
 import { isNotificationSoundUnlocked, startCriticalAlarm, unlockNotificationSound } from "@/lib/notificationSound";
 
 const CLOSED_KEY = "connect-daet:closed-critical-alerts";
+const SEEN_KEY = "connect-daet:seen-critical-alerts";
+/** The pop-up and its siren last 15 seconds unless the person closes it sooner. */
+const POPUP_MS = 15000;
 
-function readClosedIds() {
+function readIds(key) {
   try {
-    return JSON.parse(sessionStorage.getItem(CLOSED_KEY) || "[]");
+    return JSON.parse(sessionStorage.getItem(key) || "[]");
   } catch {
     return [];
   }
 }
 
-function saveClosedIds(ids) {
+function saveIds(key, ids) {
   try {
-    sessionStorage.setItem(CLOSED_KEY, JSON.stringify(ids));
+    sessionStorage.setItem(key, JSON.stringify(ids));
   } catch {
     // Private mode: the pop-up just shows again after a reload.
   }
 }
 
+function addId(list, id) {
+  return list.includes(id) ? list : [...list, id];
+}
+
 /**
  * Critical alerts open in the middle of every public page with a siren and long vibration,
- * for guests and signed-in users alike. The pop-up stays until the person closes it; after
- * that a small red button stays on screen until the Tourism Office resolves the alert.
+ * for guests and signed-in users alike. It stays 15 seconds (or until closed). If it closed by
+ * itself, a small red button stays until the alert is resolved; once the person taps
+ * "I've seen it" or "What to do", the red button goes away too.
  */
 export function GlobalEmergencyBanner() {
   const pathname = usePathname();
@@ -38,6 +46,7 @@ export function GlobalEmergencyBanner() {
   const { user } = useAuthStore();
   const { latestArrival } = useNotificationStore();
   const [closedIds, setClosedIds] = useState([]);
+  const [seenIds, setSeenIds] = useState([]);
   const stopAlarmRef = useRef(null);
   const alarmHadSoundRef = useRef(false);
 
@@ -47,14 +56,28 @@ export function GlobalEmergencyBanner() {
   }, [isSubscribed, fetchAlerts]);
 
   useEffect(() => {
-    setClosedIds(readClosedIds());
+    setClosedIds(readIds(CLOSED_KEY));
+    setSeenIds(readIds(SEEN_KEY));
+    // The signed-in notification pop-up reports "I've seen it" here too.
+    const onSeen = (event) => {
+      const id = event.detail?.alertId;
+      if (!id) return;
+      setSeenIds((prev) => {
+        const next = addId(prev, id);
+        saveIds(SEEN_KEY, next);
+        return next;
+      });
+    };
+    window.addEventListener("critical-alert-seen", onSeen);
+    return () => window.removeEventListener("critical-alert-seen", onSeen);
   }, []);
 
   const criticalAlerts = alerts.filter(
     (a) => a.severity === "Critical" && a.status === "Active" && a.is_public !== false
   );
-  const latestAlert = criticalAlerts[0];
-  const popupAlert = pickCriticalPopupAlert(alerts, closedIds);
+  // The newest Critical alert the person has not marked as seen; drives the small red button.
+  const latestAlert = criticalAlerts.find((a) => !seenIds.includes(a.id));
+  const popupAlert = pickCriticalPopupAlert(alerts, [...closedIds, ...seenIds]);
 
   // A signed-in tourist or guide may already see the same alert in the notification pop-up.
   const arrivalPopupOpen = Boolean(latestArrival && isCriticalArrival(latestArrival, user?.role));
@@ -71,15 +94,21 @@ export function GlobalEmergencyBanner() {
   const showPopup = !hidden && Boolean(popupAlert) && !arrivalPopupOpen;
   const popupId = showPopup ? popupAlert.id : null;
 
-  const close = (id) => {
+  const close = (id, { seen = false } = {}) => {
     stopAlarmRef.current?.();
     stopAlarmRef.current = null;
     setClosedIds((prev) => {
-      if (prev.includes(id)) return prev;
-      const next = [...prev, id];
-      saveClosedIds(next);
+      const next = addId(prev, id);
+      saveIds(CLOSED_KEY, next);
       return next;
     });
+    if (seen) {
+      setSeenIds((prev) => {
+        const next = addId(prev, id);
+        saveIds(SEEN_KEY, next);
+        return next;
+      });
+    }
   };
 
   // When the notification pop-up already shows this alert, don't open a second one after it.
@@ -93,7 +122,10 @@ export function GlobalEmergencyBanner() {
   useEffect(() => {
     if (!popupId) return undefined;
     alarmHadSoundRef.current = isNotificationSoundUnlocked();
-    stopAlarmRef.current = startCriticalAlarm({ durationMs: 8000 });
+    const openedAt = Date.now();
+    stopAlarmRef.current = startCriticalAlarm({ durationMs: POPUP_MS });
+    // Closes by itself after 15 seconds; the small red button stays because it was not marked seen.
+    const autoClose = setTimeout(() => close(popupId), POPUP_MS);
 
     const onFirstTouch = (event) => {
       unlockNotificationSound();
@@ -103,11 +135,13 @@ export function GlobalEmergencyBanner() {
       // Give the audio context a moment to resume after unlocking.
       setTimeout(() => {
         stopAlarmRef.current?.();
-        stopAlarmRef.current = startCriticalAlarm({ durationMs: 8000 });
+        const left = Math.max(1000, POPUP_MS - (Date.now() - openedAt));
+        stopAlarmRef.current = startCriticalAlarm({ durationMs: left });
       }, 50);
     };
     window.addEventListener("pointerdown", onFirstTouch);
     return () => {
+      clearTimeout(autoClose);
       window.removeEventListener("pointerdown", onFirstTouch);
       stopAlarmRef.current?.();
       stopAlarmRef.current = null;
@@ -158,7 +192,7 @@ export function GlobalEmergencyBanner() {
             <Link
               href={`/crisis?alert=${popupAlert.id}`}
               data-critical-action
-              onClick={() => close(popupAlert.id)}
+              onClick={() => close(popupAlert.id, { seen: true })}
               className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-red-600 px-4 text-xs font-black uppercase tracking-widest text-white hover:bg-red-700"
             >
               What to do
@@ -175,7 +209,7 @@ export function GlobalEmergencyBanner() {
           <button
             type="button"
             data-critical-action
-            onClick={() => close(popupAlert.id)}
+            onClick={() => close(popupAlert.id, { seen: true })}
             className="w-full rounded-2xl px-4 py-3 text-xs font-black uppercase tracking-widest text-zinc-500 hover:bg-zinc-100"
           >
             I&apos;ve seen it

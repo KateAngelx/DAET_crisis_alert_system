@@ -10,6 +10,7 @@ import { AsyncState, EmptyState } from "@/app/components/ui/AsyncState";
 import { useConfirm } from "@/app/components/ui/ConfirmDialogProvider";
 import { getActiveSession } from "@/lib/authSession";
 import { adminShell } from "@/lib/designSystem";
+import { rankGuidesForAssignment } from "@/lib/guideAssistanceAvailability";
 
 const STATUSES = ["Pending", "Assigned", "Accepted", "Declined", "Completed", "Cancelled"];
 const STATUS_STYLES = {
@@ -272,22 +273,31 @@ export default function AdminGuideAssistancePage() {
                         ) : null}
                         {canAssign ? (
                           <>
+                            {(item.availableGuideIds || []).length ? (
+                              <p className="mt-2 rounded-lg bg-green-50 px-2 py-1.5 text-[10px] font-black uppercase tracking-widest text-green-800">
+                                {item.availableGuideIds.length} guide{item.availableGuideIds.length === 1 ? "" : "s"} said they&apos;re available
+                              </p>
+                            ) : null}
                             <select
                               value={guideSelection[item.id] || ""}
                               onChange={(event) => setGuideSelection((current) => ({ ...current, [item.id]: event.target.value }))}
                               className={`${adminShell.select} mt-2 w-full min-w-56`}
                             >
                               <option value="">Select an active guide</option>
-                              {guides.map((guide) => (
+                              {rankGuidesForAssignment(guides, item.availableGuideIds).map((guide) => (
                                 <option key={guide.id} value={guide.id}>
-                                  {guide.onDuty ? "On tour · " : ""}
-                                  {guide.full_name || guide.email || "Guide"} · {guide.activeTourGroups} active group{guide.activeTourGroups === 1 ? "" : "s"} · {guide.activeTourists} tourist{guide.activeTourists === 1 ? "" : "s"}
+                                  {(item.availableGuideIds || []).includes(guide.id) ? "✓ Available · " : ""}
+                                  {guide.onDuty ? "On tour · " : "Free now · "}
+                                  {guide.full_name || guide.email || "Guide"} · {guide.helpRequests30d || 0} request{guide.helpRequests30d === 1 ? "" : "s"} in 30 days
                                 </option>
                               ))}
                             </select>
+                            <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">
+                              Sorted fairly: guides who said they&apos;re available first, then guides free now, then whoever had the fewest help requests in the last 30 days.
+                            </p>
                             {selectedGuide ? (
                               <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">
-                                Existing workload: {selectedGuide.activeTourGroups} active group(s), {selectedGuide.activeTourists} active tourist(s). Availability schedules are not tracked here.
+                                Existing workload: {selectedGuide.activeTourGroups} active group(s), {selectedGuide.activeTourists} active tourist(s), {selectedGuide.helpRequests30d || 0} help request(s) in the last 30 days.
                               </p>
                             ) : null}
                             {guides.length === 0 ? (

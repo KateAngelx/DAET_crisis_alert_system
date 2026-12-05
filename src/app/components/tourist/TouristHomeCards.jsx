@@ -5,15 +5,16 @@ import Link from "next/link";
 import { ChevronRight, Compass, Phone, ShieldCheck } from "lucide-react";
 import { useGuideStore } from "@/app/store/guideStore";
 import { TouristTourMenu } from "@/app/components/tourist/TouristTourMenu";
-import { formatTourRoute } from "@/lib/tourGroupRoute";
+import { formatTourRoute, tourTimingForTourist } from "@/lib/tourGroupRoute";
 import { alertsForTourist } from "@/lib/alertsForTourist";
-import { typography } from "@/lib/designSystem";
+import { getSeverityOutline, typography } from "@/lib/designSystem";
 
+// Same colours as Live alerts and the rest of the site: Critical red, High orange, Medium yellow, Low blue.
 const SEVERITY_CHIP = {
   Critical: "bg-red-600 text-white",
   High: "bg-orange-100 text-orange-800",
-  Medium: "bg-amber-100 text-amber-800",
-  Low: "bg-zinc-100 text-zinc-700",
+  Medium: "bg-yellow-100 text-yellow-800",
+  Low: "bg-blue-100 text-blue-700",
 };
 
 /** Tourist home: "My tour today" first, then only the alerts that matter to this tourist. */
@@ -22,12 +23,14 @@ export function TouristHomeCards({ alerts = [], loading = false }) {
   const group = touristActiveGroup?.tour_group || null;
   const guide = touristActiveGroup?.guide || null;
   const mine = alertsForTourist(alerts, group);
+  // Only call it "today" when it is: upcoming tours say when they start, overdue ones say so.
+  const timing = tourTimingForTourist(pendingAssignment ? null : group);
 
   return (
     <section className="border-b border-zinc-100 bg-white py-6 md:py-10">
       <div className="mx-auto grid max-w-7xl gap-6 px-3 sm:px-6 lg:grid-cols-2">
         <div id="guide-assistance" className="scroll-mt-24">
-          <h2 className={typography.pageTitle}>My tour today</h2>
+          <h2 className={typography.pageTitle}>{timing.heading}</h2>
           <TouristTourMenu>
             {({ visible, openTour }) => (
               <div className="mt-3 rounded-2xl border border-purple-200 bg-purple-50/60 p-4">
@@ -46,6 +49,11 @@ export function TouristHomeCards({ alerts = [], loading = false }) {
                     <p className="text-sm font-black text-zinc-900">{group.name}</p>
                     <p className="mt-1 text-sm font-bold text-blue-700">{formatTourRoute(group)}</p>
                     <p className="mt-1 text-xs font-medium text-zinc-600">Guide: {guide?.full_name || "To be assigned"}</p>
+                    {timing.note ? (
+                      <p className={`mt-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${timing.state === "past" ? "bg-amber-50 text-amber-900" : "bg-blue-50 text-blue-900"}`}>
+                        {timing.note}
+                      </p>
+                    ) : null}
                     <div className="mt-3 flex flex-wrap gap-2">
                       {guide?.phone ? (
                         <a href={`tel:${guide.phone}`} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-purple-700 px-4 text-xs font-black uppercase tracking-widest text-white hover:bg-purple-800">
@@ -86,9 +94,9 @@ export function TouristHomeCards({ alerts = [], loading = false }) {
                 <Link
                   key={alert.id}
                   href={`/crisis?alert=${alert.id}`}
-                  className="flex items-center gap-3 border-b border-zinc-100 px-3 py-3 last:border-b-0 hover:bg-zinc-50 sm:px-4"
+                  className={`flex items-center gap-3 border-b border-l-4 border-b-zinc-100 px-3 py-3 last:border-b-0 hover:bg-zinc-50 sm:px-4 ${getSeverityOutline(alert.severity).border}`}
                 >
-                  <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-black uppercase tracking-widest ${SEVERITY_CHIP[alert.severity] || SEVERITY_CHIP.Low}`}>
+                  <span className={`w-[4.75rem] shrink-0 rounded-full py-1 text-center text-[9px] font-black uppercase tracking-widest ${SEVERITY_CHIP[alert.severity] || SEVERITY_CHIP.Low}`}>
                     {alert.severity || "Alert"}
                   </span>
                   <span className="min-w-0 flex-1">

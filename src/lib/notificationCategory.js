@@ -56,6 +56,33 @@ export function getNotificationSeverity(notification) {
   return null;
 }
 
+/**
+ * Guide & tours notices: tourists looking for a guide, help requests, tour invites and
+ * responses, and tour reminders. Kept in their own tab, apart from crisis alerts.
+ */
+export function isGuideTourNotification(notification) {
+  if (!notification || isRewardNotification(notification)) return false;
+  const type = String(notification.notification_type || "");
+  const related = String(notification.related_type || "");
+  return (
+    ["tourist_guide_assistance", "tour_group", "guide_assignment", "assignment"].includes(related)
+    || /^(tourist_guide_assistance|guide_assignment|tour_group)/.test(type)
+  );
+}
+
+/** Splits the inbox into Alerts & updates, Guide & tours, and Rewards. */
+export function splitNotificationTabs(notifications = []) {
+  const updates = [];
+  const guideTours = [];
+  const rewards = [];
+  for (const notification of notifications) {
+    if (isRewardNotification(notification)) rewards.push(notification);
+    else if (isGuideTourNotification(notification)) guideTours.push(notification);
+    else updates.push(notification);
+  }
+  return { updates, guideTours, rewards };
+}
+
 export function splitRewardNotifications(notifications = []) {
   const updates = [];
   const rewards = [];

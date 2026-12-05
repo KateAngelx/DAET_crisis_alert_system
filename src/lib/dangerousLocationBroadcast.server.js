@@ -8,7 +8,7 @@ import {
   getBroadcastAlertChannels,
   hasProfileEmail,
 } from "@/lib/userNotificationChannels";
-import { audienceForSeverity, audienceToUserTypes, isProfileInAudience } from "@/lib/notificationAudience";
+import { audienceForSeverity, audienceToUserTypes, isBroadcastSender, isProfileInAudience } from "@/lib/notificationAudience";
 import { getSystemSettings } from "@/lib/systemSettings.server";
 import { formatAreaHazardSms } from "@/lib/smsMessageFormat";
 import { normalizePhilippinePhone } from "@/lib/phoneUtils";
@@ -38,7 +38,8 @@ export async function broadcastDangerousLocationToTourists(
   admin,
   warningId,
   eventType = "created",
-  channelOverride
+  channelOverride,
+  { senderId = null } = {}
 ) {
   const results = { notified: 0, skipped: 0, emailQueued: 0, smsQueued: 0, pushSent: 0, errors: [] };
 
@@ -115,7 +116,9 @@ export async function broadcastDangerousLocationToTourists(
 
   const toNotify = (recipients || []).filter(
     (profile) =>
-      !alreadyNotified.has(profile.id) && isProfileInAudience(profile, audience)
+      !alreadyNotified.has(profile.id)
+      && isProfileInAudience(profile, audience)
+      && !isBroadcastSender(profile, senderId)
   );
   results.skipped = (recipients || []).length - toNotify.length;
 

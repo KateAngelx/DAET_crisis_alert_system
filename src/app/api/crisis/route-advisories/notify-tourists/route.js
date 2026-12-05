@@ -35,7 +35,8 @@ export async function POST(request) {
       auth.admin,
       advisoryId,
       eventType,
-      channelOverrideFromBody(body.channels)
+      channelOverrideFromBody(body.channels),
+      { senderId: auth.user.id }
     );
     const reachCount = (results.notified || 0) + (results.emailQueued || 0) + (results.smsQueued || 0);
     if (results.errors.length && reachCount === 0) {

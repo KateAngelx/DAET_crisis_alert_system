@@ -15,7 +15,7 @@ import {
   getBroadcastAlertChannels,
   hasProfileEmail,
 } from '@/lib/userNotificationChannels';
-import { audienceForSeverity, audienceToUserTypes, isProfileInAudience } from '@/lib/notificationAudience';
+import { audienceForSeverity, audienceToUserTypes, isBroadcastSender, isProfileInAudience } from '@/lib/notificationAudience';
 import { getSystemSettings } from '@/lib/systemSettings.server';
 import { formatCrisisAlertSms } from '@/lib/smsMessageFormat';
 import { normalizePhilippinePhone } from '@/lib/phoneUtils';
@@ -80,7 +80,7 @@ function emptySmsDiagnostics() {
   };
 }
 
-export async function broadcastCrisisAlertToTourists(admin, alertId, eventType = 'created') {
+export async function broadcastCrisisAlertToTourists(admin, alertId, eventType = 'created', { senderId = null } = {}) {
   const results = {
     notified: 0,
     skipped: 0,
@@ -172,7 +172,9 @@ export async function broadcastCrisisAlertToTourists(admin, alertId, eventType =
     return results;
   }
 
-  let toNotify = (recipients || []).filter((profile) => isProfileInAudience(profile, audience));
+  let toNotify = (recipients || []).filter(
+    (profile) => isProfileInAudience(profile, audience) && !isBroadcastSender(profile, senderId)
+  );
 
   // Narrow tourists only; guides and administrators get the alert as before.
   if (targetScope !== 'all') {

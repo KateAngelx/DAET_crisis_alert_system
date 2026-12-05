@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { CheckCircle, Compass, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle, Compass, Hand, RefreshCw, XCircle } from "lucide-react";
 import { GuidePageHeader } from "@/app/components/guide/GuidePageHeader";
 import { GuidePanel } from "@/app/components/guide/GuidePanel";
 import { AsyncState, EmptyState } from "@/app/components/ui/AsyncState";
@@ -20,6 +20,8 @@ export default function GuideAssistanceRequestsPage() {
   const { confirm } = useConfirm();
   const { user } = useAuthStore();
   const [requests, setRequests] = useState([]);
+  const [openRequests, setOpenRequests] = useState([]);
+  const [availabilityReady, setAvailabilityReady] = useState(true);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
@@ -39,6 +41,8 @@ export default function GuideAssistanceRequestsPage() {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Unable to load assistance assignments.");
       setRequests(result.requests || []);
+      setOpenRequests(result.openRequests || []);
+      setAvailabilityReady(result.availabilityReady !== false);
     } catch (loadError) {
       setError(loadError.message || "Unable to load assistance assignments.");
     } finally {
@@ -92,6 +96,34 @@ export default function GuideAssistanceRequestsPage() {
     }
   };
 
+  // "I'm available": only the Tourism Office sees it; the office still chooses the guide.
+  const toggleAvailable = async (item) => {
+    if (busyId) return;
+    const action = item.iAmAvailable ? "not_available" : "available";
+    setBusyId(item.id);
+    setError("");
+    setFeedback("");
+    try {
+      const session = await getActiveSession();
+      if (!session?.access_token) throw new Error("Your session expired. Please sign in again.");
+      const response = await fetch("/api/guide/assistance", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: item.id, action }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Unable to save your answer.");
+      setOpenRequests((prev) => prev.map((row) => (row.id === item.id ? { ...row, iAmAvailable: result.iAmAvailable } : row)));
+      setFeedback(result.iAmAvailable
+        ? "Thanks. The Tourism Office can see you are available for this request."
+        : "Removed. The Tourism Office no longer sees you as available for this request.");
+    } catch (actionError) {
+      setError(actionError.message || "Unable to save your answer.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const pageSize = 5;
   const pageCount = Math.max(1, Math.ceil(requests.length / pageSize));
   const safePage = Math.min(page, pageCount);
@@ -110,6 +142,40 @@ export default function GuideAssistanceRequestsPage() {
       />
       {error ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-800">{error}</p> : null}
       {feedback ? <p role="status" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm font-bold text-green-800">{feedback}</p> : null}
+
+      {openRequests.length ? (
+        <GuidePanel
+          title="Tourists looking for a guide"
+          subtitle="Tap I'm available if you can help. Only the Tourism Office sees your answer, and it chooses the guide."
+        >
+          <div className="grid gap-3 lg:grid-cols-2">
+            {openRequests.map((item) => (
+              <article key={item.id} className="rounded-2xl border border-purple-200 bg-purple-50/40 p-4 sm:p-5">
+                <p className="text-[10px] font-black uppercase tracking-widest text-purple-700">{item.assistance_type}</p>
+                <h2 className="mt-1 text-base font-black text-zinc-900">{item.location}</h2>
+                <p className="mt-2 text-sm text-zinc-700">
+                  {item.tourist_count} tourist{item.tourist_count === 1 ? "" : "s"} · Preferred: {formatDate(item.preferred_at)}
+                </p>
+                {item.details ? <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-sm text-zinc-600">{item.details}</p> : null}
+                <button
+                  type="button"
+                  disabled={Boolean(busyId) || !availabilityReady}
+                  onClick={() => toggleAvailable(item)}
+                  aria-pressed={item.iAmAvailable}
+                  className={item.iAmAvailable
+                    ? "mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-green-300 bg-green-50 px-4 py-2.5 text-xs font-black uppercase tracking-widest text-green-800 hover:bg-green-100 disabled:opacity-50"
+                    : `${guideShell.btnGuide} mt-4 w-full justify-center`}
+                >
+                  {item.iAmAvailable ? <><CheckCircle size={15} /> You said you&apos;re available · Undo</> : <><Hand size={15} /> I&apos;m available</>}
+                </button>
+                {!availabilityReady ? (
+                  <p className="mt-2 text-xs text-zinc-500">This button turns on after the Tourism Office finishes setting it up.</p>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </GuidePanel>
+      ) : null}
 
       <GuidePanel title="Help requests" subtitle={`${requests.length} current assignment(s)`}>
         <AsyncState

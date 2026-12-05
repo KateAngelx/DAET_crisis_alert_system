@@ -49,6 +49,27 @@ export function isTourPastEndDate(group, nowMs = Date.now()) {
   return Boolean(end && end.getTime() < nowMs);
 }
 
+/**
+ * Heading and note for the tourist's tour card, so a tour is only called "today" when it is:
+ * an upcoming tour says when it starts, and a tour past its planned end says the guide still
+ * has to mark it done (tours stay active until the guide does).
+ */
+export function tourTimingForTourist(group, nowMs = Date.now()) {
+  if (!group) return { heading: "My tour today", note: null, state: "none" };
+  if (isTourPastEndDate(group, nowMs)) {
+    return {
+      heading: "My tour",
+      note: `This tour was planned to end ${formatTourEndDateTime(group)}. Your guide still needs to mark it done.`,
+      state: "past",
+    };
+  }
+  const today = new Date(nowMs + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  if (group.start_date && group.start_date > today) {
+    return { heading: "My next tour", note: `Starts ${formatTourDate(group)}.`, state: "upcoming" };
+  }
+  return { heading: "My tour today", note: null, state: "today" };
+}
+
 export function formatTourEndDateTime(group) {
   const end = getTourGroupEndAt(group);
   if (!end) return null;

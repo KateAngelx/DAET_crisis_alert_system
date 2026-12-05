@@ -32,7 +32,9 @@ export async function POST(request) {
       return NextResponse.json({ error: 'alertId and a valid eventType are required' }, { status: 400 });
     }
 
-    const results = await broadcastCrisisAlertToTourists(auth.admin, alertId, eventType);
+    const results = await broadcastCrisisAlertToTourists(auth.admin, alertId, eventType, {
+      senderId: auth.user.id,
+    });
 
     if (results.rejected) {
       return NextResponse.json(

@@ -5,6 +5,7 @@ import { API_RATE_LIMITS, enforceRateLimitByKey } from "@/lib/apiRateLimit";
 import {
   getNotificationWarnings,
   notifyAdminsOfNewGuideAssistanceRequest,
+  notifyGuidesOfOpenGuideAssistanceRequest,
 } from "@/lib/guideAssistanceNotifications.server";
 
 const ALLOWED_ASSISTANCE_TYPES = new Set([
@@ -195,10 +196,11 @@ export async function POST(request) {
       .select("full_name")
       .eq("id", auth.user.id)
       .maybeSingle();
-    const notifyResults = await notifyAdminsOfNewGuideAssistanceRequest(
-      assistanceRequest,
-      touristProfile?.full_name || "A tourist"
-    );
+    const [adminResults, guideResults] = await Promise.all([
+      notifyAdminsOfNewGuideAssistanceRequest(assistanceRequest, touristProfile?.full_name || "A tourist"),
+      notifyGuidesOfOpenGuideAssistanceRequest(assistanceRequest),
+    ]);
+    const notifyResults = [...adminResults, ...guideResults];
 
     return NextResponse.json(
       {

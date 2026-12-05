@@ -14,6 +14,7 @@ import {
   getNotificationSeverity,
   isCriticalArrival,
   isCrisisAlertNotification,
+  isGuideTourNotification,
   isRewardNotification,
 } from "@/lib/notificationCategory";
 
@@ -29,12 +30,18 @@ const ARRIVAL_TONES = {
 
 const playedNotificationIds = new Set();
 
-function isDangerLocationNotification(notification) {
-  return isAreaHazardNotification(notification);
+/** How long pop-ups stay: Critical 15 seconds (with siren), everything else 5 seconds (with a beep). */
+export const CRITICAL_POPUP_MS = 15000;
+export const NOTICE_POPUP_MS = 5000;
+
+/** Tells the public critical banner that this alert was seen, so its small red button goes away. */
+function announceCriticalSeen(notification) {
+  if (typeof window === "undefined" || !notification?.related_id) return;
+  window.dispatchEvent(new CustomEvent("critical-alert-seen", { detail: { alertId: notification.related_id } }));
 }
 
-function isUrgentTouristNotification(notification) {
-  return isCrisisAlertNotification(notification) || isDangerLocationNotification(notification);
+function isDangerLocationNotification(notification) {
+  return isAreaHazardNotification(notification);
 }
 
 function isAdminActionNotification(notification, role) {
@@ -96,10 +103,12 @@ export function NotificationArrivalListener() {
       dismissLatestArrival();
       return;
     }
-    // Critical: siren + vibration, no auto-close. Stopped when the pop-up closes.
+    // Critical: siren + vibration for 15 seconds, then the pop-up closes by itself.
     if (isCriticalArrival(latestArrival, userRole)) {
-      stopAlarmRef.current = startCriticalAlarm({ durationMs: 8000 });
+      stopAlarmRef.current = startCriticalAlarm({ durationMs: CRITICAL_POPUP_MS });
+      const timer = setTimeout(() => dismissLatestArrival(), CRITICAL_POPUP_MS);
       return () => {
+        clearTimeout(timer);
         stopAlarmRef.current?.();
         stopAlarmRef.current = null;
       };
@@ -108,18 +117,18 @@ export function NotificationArrivalListener() {
     if (playedNotificationIds.has(latestArrival.id)) return;
     playedNotificationIds.add(latestArrival.id);
 
-    const urgent =
-      (userRole === "tourist" && isUrgentTouristNotification(latestArrival))
-      || isAdminActionNotification(latestArrival, userRole);
+    // Every other notice: a short beep (unless the phone's own push banner already made a sound),
+    // then it closes after 5 seconds.
     const pushCanPlaySystemSound =
-      urgent
-      && pushEnabled
+      pushEnabled
       && typeof Notification !== "undefined"
-      && Notification.permission === "granted";
-    if (urgent && !pushCanPlaySystemSound) playCrisisNotificationSound();
+      && Notification.permission === "granted"
+      && typeof document !== "undefined"
+      && document.visibilityState === "hidden";
+    if (!pushCanPlaySystemSound) playCrisisNotificationSound();
 
     if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
-    dismissTimerRef.current = setTimeout(() => dismissLatestArrival(), 10000);
+    dismissTimerRef.current = setTimeout(() => dismissLatestArrival(), NOTICE_POPUP_MS);
 
     return () => {
       if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
@@ -152,7 +161,9 @@ export function NotificationArrivalListener() {
           ? "Unsafe Route Warning"
           : isAlert
             ? `New ${level || ""} Crisis Alert`.replace(/\s+/g, " ")
-            : "New notification";
+            : isGuideTourNotification(latestArrival)
+              ? "Guide & tours"
+              : "New notification";
   const detailLabel = isAdminAction
     ? adminArrivalActionLabel(latestArrival)
     : isDanger
@@ -194,6 +205,7 @@ export function NotificationArrivalListener() {
                 href={detailHref}
                 onClick={() => {
                   markAsRead(latestArrival.id);
+                  announceCriticalSeen(latestArrival);
                   close();
                 }}
                 className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-red-600 px-4 text-xs font-black uppercase tracking-widest text-white hover:bg-red-700"
@@ -212,6 +224,7 @@ export function NotificationArrivalListener() {
               type="button"
               onClick={() => {
                 markAsRead(latestArrival.id);
+                announceCriticalSeen(latestArrival);
                 close();
               }}
               className="w-full rounded-2xl px-4 py-3 text-xs font-black uppercase tracking-widest text-zinc-500 hover:bg-zinc-100"
