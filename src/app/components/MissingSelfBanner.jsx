@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Loader2, UserSearch } from "lucide-react";
 import { useAuthStore } from "@/app/store/crisisStore";
 import { fetchWithFreshSession } from "@/lib/authSession";
+import { startVisiblePolling } from "@/lib/visiblePolling";
 
 /**
  * Shown to a signed-in tourist whom someone reported missing, on every page,
@@ -30,8 +31,7 @@ export function MissingSelfBanner() {
   useEffect(() => {
     if (!isTourist) return undefined;
     load();
-    const timer = setInterval(load, 2 * 60_000);
-    return () => clearInterval(timer);
+    return startVisiblePolling(load, 2 * 60_000);
   }, [isTourist, load]);
 
   if (!isTourist || (!cases.length && !done)) return null;

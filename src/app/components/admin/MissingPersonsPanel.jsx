@@ -6,6 +6,7 @@ import { AdminPanel } from "@/app/components/admin/AdminPanel";
 import { fetchWithFreshSession } from "@/lib/authSession";
 import { MISSING_STATUS_BADGE, MISSING_STATUS_LABELS } from "@/lib/missingPersons";
 import Image from "next/image";
+import { startVisiblePolling } from "@/lib/visiblePolling";
 
 const ACTIONS = [
   { status: "found_safe", label: "Found safe", className: "border-green-200 text-green-700 hover:bg-green-50" },
@@ -45,8 +46,7 @@ export function MissingPersonsPanel() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 30_000);
-    return () => clearInterval(timer);
+    return startVisiblePolling(load, 30_000);
   }, [load]);
 
   const acknowledge = async (id) => {

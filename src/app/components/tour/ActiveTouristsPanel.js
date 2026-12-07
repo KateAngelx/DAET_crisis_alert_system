@@ -9,6 +9,7 @@ import { useGuideStore } from "@/app/store/guideStore";
 import { getTouristAvailabilityStatus } from "@/lib/assignmentStatus";
 import { isUserOnline } from "@/lib/userActivity";
 import { typography, iconSize } from "@/lib/designSystem";
+import { startVisiblePolling } from "@/lib/visiblePolling";
 
 const STATUS_BADGE = {
   available: "bg-green-100 text-green-700",
@@ -61,10 +62,7 @@ export function ActiveTouristsPanel({ guideId, tourGroupId, tourGroupName, compa
   }, [guideId, tourGroupId, fetchAvailableTourists, fetchGroupPendingMembers, refreshKey]);
 
   useEffect(() => {
-    const intervalId = window.setInterval(() => {
-      setRefreshKey((current) => current + 1);
-    }, 5 * 60 * 1000);
-    return () => window.clearInterval(intervalId);
+    return startVisiblePolling(() => setRefreshKey((current) => current + 1), 5 * 60 * 1000);
   }, []);
 
   const filteredTourists = useMemo(() => {

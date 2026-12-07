@@ -9,6 +9,7 @@ import {
   GUIDE_CHECKIN_STATUSES,
   alertAcceptsCheckins,
 } from "@/lib/alertCheckins";
+import { startVisiblePolling } from "@/lib/visiblePolling";
 
 const BUTTON_STYLE = {
   safe: "border-green-200 text-green-700 hover:bg-green-50",
@@ -42,8 +43,7 @@ export function GuideHeadcountPanel({ alerts = [] }) {
   useEffect(() => {
     if (!selectedId) return undefined;
     load(selectedId);
-    const timer = setInterval(() => load(selectedId), 60_000); // pick up tourists' own replies
-    return () => clearInterval(timer);
+    return startVisiblePolling(() => load(selectedId), 60_000); // pick up tourists' own replies
   }, [selectedId, load]);
 
   if (!checkinAlerts.length || (data.alertId === selectedId && !data.available)) return null;

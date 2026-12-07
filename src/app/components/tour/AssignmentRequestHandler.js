@@ -4,6 +4,7 @@ import React, { useEffect, useCallback } from "react";
 import { useAuthStore } from "@/app/store/crisisStore";
 import { useGuideStore } from "@/app/store/guideStore";
 import { GuideAssignmentRequestModal } from "@/app/components/tour/GuideAssignmentRequestModal";
+import { startVisiblePolling } from "@/lib/visiblePolling";
 
 export function AssignmentRequestHandler() {
   const { user, isAuthenticated } = useAuthStore();
@@ -24,8 +25,7 @@ export function AssignmentRequestHandler() {
 
   useEffect(() => {
     loadPending();
-    const interval = setInterval(loadPending, 30000);
-    return () => clearInterval(interval);
+    return startVisiblePolling(loadPending, 60_000);
   }, [loadPending]);
 
   const handleClose = useCallback(() => {

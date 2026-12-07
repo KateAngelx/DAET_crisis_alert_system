@@ -6,7 +6,7 @@ export async function GET(request) {
   const auth = await requireAdmin(request);
   if (auth.error) return auth.error;
 
-  const settings = await getSystemSettings(auth.admin);
+  const settings = await getSystemSettings(auth.admin, { fresh: true });
   return NextResponse.json({ success: true, settings });
 }
 
@@ -148,7 +148,7 @@ export async function PATCH(request) {
   if (feedbackSettingFields.some((field) => body[field] !== undefined)) {
     let currentSettings;
     try {
-      currentSettings = await getSystemSettings(auth.admin);
+      currentSettings = await getSystemSettings(auth.admin, { fresh: true });
     } catch (err) {
       return NextResponse.json({ error: err.message || "Unable to validate reward settings." }, { status: 500 });
     }
@@ -191,7 +191,7 @@ export async function PATCH(request) {
   ) {
     let currentSettings;
     try {
-      currentSettings = await getSystemSettings(auth.admin);
+      currentSettings = await getSystemSettings(auth.admin, { fresh: true });
     } catch (err) {
       return NextResponse.json({ error: err.message || "Unable to validate incident reward settings." }, { status: 500 });
     }

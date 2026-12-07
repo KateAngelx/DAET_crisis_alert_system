@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle2, Loader2, Phone } from "lucide-react";
 import { fetchWithFreshSession } from "@/lib/authSession";
 import { CHECKIN_BADGE, CHECKIN_STATUS_TEXT } from "@/lib/alertCheckins";
 import { AlertNamesListModal } from "@/app/components/admin/AlertNamesListModal";
+import { startVisiblePolling } from "@/lib/visiblePolling";
 
 function formatTime(value) {
   return value ? new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
@@ -44,8 +45,7 @@ export function AlertCheckinSummary({ alertId }) {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 30_000);
-    return () => clearInterval(timer);
+    return startVisiblePolling(load, 60_000);
   }, [load]);
 
   if (!data) {

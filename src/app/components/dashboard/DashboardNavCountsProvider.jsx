@@ -5,6 +5,7 @@ import { fetchWithFreshSession, getActiveSession } from "@/lib/authSession";
 import { useAuthStore } from "@/app/store/crisisStore";
 import { useNotificationStore } from "@/app/store/notificationStore";
 import { parseApiJson } from "@/lib/parseApiJson";
+import { startVisiblePolling } from "@/lib/visiblePolling";
 
 const DashboardNavCountsContext = createContext({});
 
@@ -37,8 +38,7 @@ export function DashboardNavCountsProvider({ children }) {
     setCounts({});
     if (role !== "admin") return undefined;
     loadCounts();
-    const intervalId = window.setInterval(loadCounts, 30_000);
-    return () => window.clearInterval(intervalId);
+    return startVisiblePolling(loadCounts, 60_000);
   }, [loadCounts, role]);
 
   useEffect(() => {

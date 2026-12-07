@@ -42,9 +42,32 @@ export function getDefaultSystemSettings() {
   };
 }
 
-export async function getSystemSettings(adminClient) {
+// Settings change rarely but are read on almost every API request. Keep them for a short
+// time so each request does not query the database (and two at once share one query).
+export const SYSTEM_SETTINGS_CACHE_MS = 30_000;
+let settingsCache = null; // { at, promise }
+
+export function clearSystemSettingsCache() {
+  settingsCache = null;
+}
+
+export async function getSystemSettings(adminClient, { fresh = false } = {}) {
   const client = adminClient || getSupabaseAdmin();
   if (!client) return getDefaultSystemSettings();
+
+  if (!fresh && settingsCache && Date.now() - settingsCache.at < SYSTEM_SETTINGS_CACHE_MS) {
+    return settingsCache.promise;
+  }
+  const promise = readSystemSettings(client);
+  const entry = { at: Date.now(), promise };
+  settingsCache = entry;
+  promise.catch(() => {
+    if (settingsCache === entry) settingsCache = null;
+  });
+  return promise;
+}
+
+async function readSystemSettings(client) {
 
   const { data, error } = await client
     .from("system_settings")
@@ -239,7 +262,8 @@ export async function updateSystemSettings(adminClient, {
     throw error;
   }
 
-  const settings = await getSystemSettings(client);
+  clearSystemSettingsCache();
+  const settings = await getSystemSettings(client, { fresh: true });
   if (
     Date.parse(settings.updated_at) !== Date.parse(updatedAt) ||
     settings.updated_by !== (updatedBy || null)

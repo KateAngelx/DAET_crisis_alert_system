@@ -5,6 +5,7 @@ import { Loader2, Lock, MessageSquare, Send } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { fetchWithFreshSession } from "@/lib/authSession";
 import { CHAT_MESSAGE_MAX, CHAT_ROLE_LABELS, groupChatMessages } from "@/lib/incidentChat";
+import { startVisiblePolling } from "@/lib/visiblePolling";
 
 const ROLE_BADGE = {
   admin: "bg-blue-100 text-blue-700",
@@ -44,7 +45,7 @@ export function IncidentChat({ incidentId, compact = false, anchorId = "messages
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 30_000);
+    const stopPolling = startVisiblePolling(load, 60_000);
     let channel = null;
     try {
       channel = supabase
@@ -56,10 +57,10 @@ export function IncidentChat({ incidentId, compact = false, anchorId = "messages
         )
         .subscribe();
     } catch {
-      /* live updates unavailable: the 30-second refresh still works */
+      /* live updates unavailable: the 1-minute refresh still works */
     }
     return () => {
-      clearInterval(timer);
+      stopPolling();
       if (channel) supabase.removeChannel(channel);
     };
   }, [incidentId, load]);

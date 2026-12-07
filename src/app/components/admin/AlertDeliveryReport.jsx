@@ -5,6 +5,7 @@ import { Loader2, Send } from "lucide-react";
 import { fetchWithFreshSession } from "@/lib/authSession";
 import { CHECKIN_STATUS_TEXT } from "@/lib/alertCheckins";
 import { AlertNamesListModal } from "@/app/components/admin/AlertNamesListModal";
+import { startVisiblePolling } from "@/lib/visiblePolling";
 
 const STATUS_TEXT = { sent: "Sent", delivered: "Delivered", pending: "Sending…", failed: "Failed" };
 const STATUS_CLASS = {
@@ -42,8 +43,7 @@ export function AlertDeliveryReport({ alertId }) {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 30_000);
-    return () => clearInterval(timer);
+    return startVisiblePolling(load, 60_000);
   }, [load]);
 
   const resend = async () => {
